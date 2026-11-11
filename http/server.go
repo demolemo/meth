@@ -30,15 +30,32 @@ func NewServer(db *sql.DB) *Server {
 
 func (s *Server) registerRoutes() {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /metrics", s.handleMetricList)
-	mux.HandleFunc("POST /metrics", s.handleMetricCreate)
-	mux.HandleFunc("GET /metrics/{name}", s.handleMetricGet)
-	mux.HandleFunc("DELETE /metrics/{name}", s.handleMetricDelete)
+	mux.Handle("GET /metrics", basicAuth(http.HandlerFunc(s.handleMetricList)))
+	mux.Handle("POST /metrics", basicAuth(http.HandlerFunc(s.handleMetricCreate)))
+	mux.Handle("GET /metrics/{name}", basicAuth(http.HandlerFunc(s.handleMetricGet)))
+	mux.Handle("DELETE /metrics/{name}", basicAuth(http.HandlerFunc(s.handleMetricDelete)))
 	s.server.Handler = mux
 }
 
 func (s *Server) Serve() error {
 	return s.server.ListenAndServe()
+}
+
+func someVerificationFunction(user, pass string) bool {
+	return true
+}
+
+func basicAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, pass, ok := r.BasicAuth()
+		if ok && someVerificationFunction(user, pass) {
+			w.Write([]byte("Some crazy auth is happening\n"))
+			next.ServeHTTP(w, r)
+		} else {
+			// you are being cockblocked here buddy
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		}
+	})
 }
 
 func (s *Server) handleMetricList(w http.ResponseWriter, r *http.Request) {
