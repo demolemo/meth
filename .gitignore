@@ -7,5 +7,7 @@
 /bin/
 # a stray `go build` in the repo root or in cmd/meth
 /meth
+/methd
 /cmd/cmd
 /cmd/meth/meth
+/cmd/methd/methd
