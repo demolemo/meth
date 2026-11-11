@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/demolemo/meth"
 	"github.com/demolemo/meth/sqlite"
@@ -13,15 +14,17 @@ import (
 
 type Server struct {
 	server *http.Server
+	token  string
 
 	ms sqlite.MetricService
 }
 
-func NewServer(db *sql.DB) *Server {
+func NewServer(db *sql.DB, token string) *Server {
 	s := &Server{
 		&http.Server{
 			Addr: ":8082",
 		},
+		token,
 		*sqlite.NewMetricService(db),
 	}
 	s.registerRoutes()
@@ -30,10 +33,10 @@ func NewServer(db *sql.DB) *Server {
 
 func (s *Server) registerRoutes() {
 	mux := http.NewServeMux()
-	mux.Handle("GET /metrics", basicAuth(http.HandlerFunc(s.handleMetricList)))
-	mux.Handle("POST /metrics", basicAuth(http.HandlerFunc(s.handleMetricCreate)))
-	mux.Handle("GET /metrics/{name}", basicAuth(http.HandlerFunc(s.handleMetricGet)))
-	mux.Handle("DELETE /metrics/{name}", basicAuth(http.HandlerFunc(s.handleMetricDelete)))
+	mux.Handle("GET /metrics", s.basicAuth(http.HandlerFunc(s.handleMetricList)))
+	mux.Handle("POST /metrics", s.basicAuth(http.HandlerFunc(s.handleMetricCreate)))
+	mux.Handle("GET /metrics/{name}", s.basicAuth(http.HandlerFunc(s.handleMetricGet)))
+	mux.Handle("DELETE /metrics/{name}", s.basicAuth(http.HandlerFunc(s.handleMetricDelete)))
 	s.server.Handler = mux
 }
 
@@ -45,14 +48,15 @@ func someVerificationFunction(user, pass string) bool {
 	return true
 }
 
-func basicAuth(next http.Handler) http.Handler {
+func (s *Server) basicAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, pass, ok := r.BasicAuth()
-		if ok && someVerificationFunction(user, pass) {
+		tokenStr := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if tokenStr == s.token {
 			w.Write([]byte("Some crazy auth is happening\n"))
 			next.ServeHTTP(w, r)
 		} else {
 			// you are being cockblocked here buddy
+			w.Header().Set("WWW-Authenticate", `Basic realm="api"`)
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		}
 	})

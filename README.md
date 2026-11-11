@@ -132,7 +132,8 @@ Therefore there are several tasks ahead (all are implications of `ID` becoming f
 Also, an important point is that we are handling only **SCALAR** metrics currently. It's not intended state of the project but for now we are cleaning up everything to make sure it works with scalars nicely.
 
 # Steps to make sure that systems lives on the internet
-- [ ] Auth. Research this [post](https://eli.thegreenplace.net/2021/rest-servers-in-go-part-6-authentication/)
+- [x] Auth. Research this [post](https://eli.thegreenplace.net/2021/rest-servers-in-go-part-6-authentication/) (Tried `basicAuth` didn't like it, moving on to Bearer token auth)
+- [ ] Bearer token Auth and server side `token` command
 - [ ] TLS. Make sure that we bind port inside of the system. [post](https://eli.thegreenplace.net/2021/go-https-servers-with-tls/)
 - [ ] Request logging
 - [ ] Beautify the interface of `handler` functions

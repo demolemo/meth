@@ -15,6 +15,7 @@ const (
 	appDir     = "meth"
 	configFile = "config.toml"
 	dbFile     = "meth.db"
+	tokenFile  = "meth.token"
 )
 
 // Config is the whole config file. Add a field here and a line to the template
@@ -25,6 +26,9 @@ type Config struct {
 
 	// File is where this config was read from, empty when no file exists.
 	File string `toml:"-"`
+
+	// Path to the token file for server side things
+	Token string `toml:"token"`
 }
 
 // Path is the config file location, $XDG_CONFIG_HOME/meth/config.toml falling
@@ -41,6 +45,10 @@ func Path() (string, error) {
 // $XDG_DATA_HOME/meth/meth.db falling back to ~/.local/share/meth/meth.db.
 func DefaultDB() (string, error) {
 	return xdgDir("XDG_DATA_HOME", filepath.Join(".local", "share"), dbFile)
+}
+
+func DefaultToken() (string, error) {
+	return xdgDir("XDG_DATA_HOME", filepath.Join(".local", "share"), tokenFile)
 }
 
 // xdgDir joins $envVar, or ~/fallback when it is unset, with meth/name.
@@ -91,6 +99,15 @@ func Load() (Config, error) {
 	}
 	if cfg.DB, err = expandHome(cfg.DB); err != nil {
 		return cfg, fmt.Errorf("%s: db: %w", path, err)
+	}
+
+	if cfg.Token == "" {
+		if cfg.Token, err = DefaultToken(); err != nil {
+			return cfg, err
+		}
+	}
+	if cfg.Token, err = expandHome(cfg.Token); err != nil {
+		return cfg, fmt.Errorf("%s: token: %w", path, err)
 	}
 	return cfg, nil
 }
