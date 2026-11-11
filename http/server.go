@@ -44,10 +44,6 @@ func (s *Server) Serve() error {
 	return s.server.ListenAndServe()
 }
 
-func someVerificationFunction(user, pass string) bool {
-	return true
-}
-
 func (s *Server) basicAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tokenStr := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")

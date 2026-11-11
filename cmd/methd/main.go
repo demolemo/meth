@@ -41,7 +41,7 @@ func main() {
 		log.Fatalf("There is no token asshole, run the binary with --token first")
 	} else {
 		// write down the token to the default location
-		err = os.WriteFile(cfg.Token, []byte(token), 0666)
+		err = os.WriteFile(cfg.Token, []byte(token), 0600)
 		if err != nil {
 			log.Fatal("Error while writing the token to the token file")
 		}
