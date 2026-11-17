@@ -4,9 +4,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/demolemo/meth"
 	"github.com/demolemo/meth/sqlite"
@@ -16,15 +18,18 @@ type Server struct {
 	server *http.Server
 	token  string
 
+	logger *log.Logger
+
 	ms sqlite.MetricService
 }
 
-func NewServer(db *sql.DB, token string) *Server {
+func NewServer(db *sql.DB, token string, logger *log.Logger) *Server {
 	s := &Server{
 		&http.Server{
 			Addr: ":8082",
 		},
 		token,
+		logger,
 		*sqlite.NewMetricService(db),
 	}
 	s.registerRoutes()
@@ -33,7 +38,8 @@ func NewServer(db *sql.DB, token string) *Server {
 
 func (s *Server) registerRoutes() {
 	mux := http.NewServeMux()
-	mux.Handle("GET /metrics", s.basicAuth(http.HandlerFunc(s.handleMetricList)))
+	// trying out two middlewares
+	mux.Handle("GET /metrics", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricList))))
 	mux.Handle("POST /metrics", s.basicAuth(http.HandlerFunc(s.handleMetricCreate)))
 	mux.Handle("GET /metrics/{name}", s.basicAuth(http.HandlerFunc(s.handleMetricGet)))
 	mux.Handle("DELETE /metrics/{name}", s.basicAuth(http.HandlerFunc(s.handleMetricDelete)))
@@ -48,9 +54,14 @@ func (s *Server) basicAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tokenStr := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if tokenStr == s.token {
-			w.Write([]byte("Some crazy auth is happening\n"))
+			// here we can write down who was authentificated on the server side
+			// and using different user tokens inside of the logging
+			// so we know for sure who was in. it's better to use basic auth for that
+			s.logger.Printf("Someone pwned us, be careful there\n")
 			next.ServeHTTP(w, r)
 		} else {
+			// server side logging could use some work
+			s.logger.Printf("Someone was cockblocked because of the incorrect key\n")
 			// you are being cockblocked here buddy
 			w.Header().Set("WWW-Authenticate", `Basic realm="api"`)
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
@@ -58,8 +69,24 @@ func (s *Server) basicAuth(next http.Handler) http.Handler {
 	})
 }
 
+func (s *Server) basicLogging(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// logging the data about the request before it's processed
+		timeBefore := time.Now().Format(time.RFC3339)
+		s.logger.Printf("[%s] URI: %s - request", timeBefore, r.RequestURI)
+		next.ServeHTTP(w, r)
+		// logging the data about the request after it's processed
+		// think about how to do this carefully because we need to catch the response before
+		// it's being written
+		// timeAfter := time.Now().Format(time.RFC3339)
+		// _ = timeAfter
+		// s.logger.Printf("[%s] ResponseCode: %s, ", timeAfter, w.Header().Get("ResponseCode"))
+	})
+}
+
 func (s *Server) handleMetricList(w http.ResponseWriter, r *http.Request) {
-	limit := -1 // all
+	// when we write LIMIT -1 in SQLite we get all records
+	limit := -1
 	if v := r.URL.Query().Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {
@@ -71,13 +98,11 @@ func (s *Server) handleMetricList(w http.ResponseWriter, r *http.Request) {
 
 	metrics, err := s.ms.GetMetrics(limit)
 	if err != nil {
-		http.Error(w, "Getting metrics failed: "+err.Error(), http.StatusBadRequest)
+		errText := "getting metrics failed: " + err.Error()
+		s.logError(w, errText, http.StatusBadRequest, "handleMetricList")
 		return
 	}
-	if err := json.NewEncoder(w).Encode(metrics); err != nil {
-		http.Error(w, "Metrics encoding failed: "+err.Error(), http.StatusBadRequest)
-		return
-	}
+	s.writeJSON(w, http.StatusOK, metrics)
 }
 
 func (s *Server) handleMetricCreate(w http.ResponseWriter, r *http.Request) {
@@ -98,10 +123,14 @@ func (s *Server) handleMetricCreate(w http.ResponseWriter, r *http.Request) {
 	met := &meth.Metric{Name: in.Name}
 	err := s.ms.CreateMetric(met)
 	if err != nil {
-		http.Error(w, "metric creation failed: "+err.Error(), http.StatusBadRequest)
+		// write error to the request and log on a server side
+		errText := "metric creation failed " + err.Error()
+		s.logError(w, errText, http.StatusBadRequest, "handleMetricCreate")
 		return
 	}
-	w.Write(fmt.Appendf(nil, "Metric created, id: %d, name: %s\n", met.ID, met.Name))
+	// write success to the request and log on a server side
+	w.Write(fmt.Appendf(nil, "metric created, id: %d, name: %s\n", met.ID, met.Name))
+	s.logger.Printf("handleMetricCreate success, id: %d, name: %s\n", met.ID, met.Name)
 }
 
 func (s *Server) handleMetricGet(w http.ResponseWriter, r *http.Request) {
@@ -111,34 +140,12 @@ func (s *Server) handleMetricGet(w http.ResponseWriter, r *http.Request) {
 	// fetch metric from the db
 	metric, err := s.ms.GetMetric(name)
 	if err != nil {
-		// TODO: throw server error
-		// Error(w, r, err)
+		errText := "metric getting failed " + err.Error()
+		s.logError(w, errText, http.StatusBadRequest, "handleMetricGet")
 		return
 	}
-
-	// Format returned data based on HTTP accept header.
-	// switch r.Header.Get("Accept") {
-	// case "application/json":
-	// 	w.Header().Set("Content-type", "application/json")
-	// 	if err := json.NewEncoder(w).Encode(metric); err != nil {
-	// 		// TODO: error
-	// 		// LogError(r, err)
-	// 		return
-	// 	}
-
-	// default:
-	// 	return
-	// 	// tmpl := html.DialViewTemplate{
-	// 	// 	Dial:      dial,
-	// 	// 	InviteURL: fmt.Sprintf("%s/invite/%s", s.URL(), dial.InviteCode),
-	// 	// }
-	// 	// tmpl.Render(r.Context(), w)
-	// }
-
-	if err := json.NewEncoder(w).Encode(metric); err != nil {
-		// TODO: throw server error
-		return
-	}
+	// write JSON in the response and mark application type
+	s.writeJSON(w, http.StatusOK, metric)
 }
 
 func (s *Server) handleMetricDelete(w http.ResponseWriter, r *http.Request) {
@@ -148,8 +155,24 @@ func (s *Server) handleMetricDelete(w http.ResponseWriter, r *http.Request) {
 	// delete metric from the db
 	err := s.ms.DeleteMetric(name)
 	if err != nil {
-		http.Error(w, "metric deletion failed: "+err.Error(), http.StatusBadRequest)
+		errText := "metric deletion failed: " + err.Error()
+		s.logError(w, errText, http.StatusBadRequest, "handleMetricDelete")
 		return
 	}
+	// TODO: log server success
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) writeJSON(w http.ResponseWriter, code int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	if err := json.NewEncoder(w).Encode(body); err != nil {
+		s.logger.Printf("writing response: %v", err)
+	}
+	s.logger.Printf("JSON written succesfully!\n")
+}
+
+func (s *Server) logError(w http.ResponseWriter, err string, code int, funcName string) {
+	http.Error(w, err, code)
+	s.logger.Printf("[%s] %s\n", funcName, err)
 }

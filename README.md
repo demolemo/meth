@@ -133,8 +133,8 @@ Also, an important point is that we are handling only **SCALAR** metrics current
 
 # Steps to make sure that systems lives on the internet
 - [x] Auth. Research this [post](https://eli.thegreenplace.net/2021/rest-servers-in-go-part-6-authentication/) (Tried `basicAuth` didn't like it, moving on to Bearer token auth)
-- [ ] Bearer token Auth and server side `token` command
-- [ ] TLS. Make sure that we bind port inside of the system. [post](https://eli.thegreenplace.net/2021/go-https-servers-with-tls/)
+- [x] Bearer token Auth and server side `token` command
+- ~~[ ] TLS. Make sure that we bind port inside of the system. [post](https://eli.thegreenplace.net/2021/go-https-servers-with-tls/)~~ - decided against it because we are going to manage https scheme through reverse proxy
 - [ ] Request logging
 - [ ] Beautify the interface of `handler` functions
 - [ ] migrate `meth serve` to the normal binary

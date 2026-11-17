@@ -54,5 +54,6 @@ func main() {
 	defer db.Close()
 
 	log.Printf("db: %s", path)
-	log.Fatal(http.NewServer(db, token).Serve())
+	logger := log.New(os.Stderr, "[methd] ", 0)
+	log.Fatal(http.NewServer(db, token, logger).Serve())
 }
