@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/demolemo/meth"
+	"github.com/demolemo/meth/parse"
 	"github.com/demolemo/meth/sqlite"
 )
 
@@ -21,6 +22,7 @@ type Server struct {
 	logger *log.Logger
 
 	ms sqlite.MetricService
+	vs sqlite.ValueService
 }
 
 func NewServer(db *sql.DB, token string, logger *log.Logger) *Server {
@@ -31,6 +33,7 @@ func NewServer(db *sql.DB, token string, logger *log.Logger) *Server {
 		token,
 		logger,
 		*sqlite.NewMetricService(db),
+		*sqlite.NewValueService(db),
 	}
 	s.registerRoutes()
 	return s
@@ -40,9 +43,10 @@ func (s *Server) registerRoutes() {
 	mux := http.NewServeMux()
 	// trying out two middlewares
 	mux.Handle("GET /metrics", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricList))))
-	mux.Handle("POST /metrics", s.basicAuth(http.HandlerFunc(s.handleMetricCreate)))
-	mux.Handle("GET /metrics/{name}", s.basicAuth(http.HandlerFunc(s.handleMetricGet)))
-	mux.Handle("DELETE /metrics/{name}", s.basicAuth(http.HandlerFunc(s.handleMetricDelete)))
+	mux.Handle("POST /metrics", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricCreate))))
+	mux.Handle("GET /metrics/{name}", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricGet))))
+	mux.Handle("DELETE /metrics/{name}", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricDelete))))
+	mux.Handle("POST /metrics/import/{name}", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricImport))))
 	s.server.Handler = mux
 }
 
@@ -163,6 +167,62 @@ func (s *Server) handleMetricDelete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *Server) handleMetricImport(w http.ResponseWriter, r *http.Request) {
+	// check the presence of the metric
+	name := r.PathValue("name")
+	m, err := s.ms.GetMetric(name)
+	if err != nil {
+		errText := "metric import failed: " + err.Error()
+		s.logError(w, errText, http.StatusBadRequest, "handleMetricImport")
+		return
+	}
+
+	// we probably need some param that signifies the format of the
+	// application that this metric comes from
+	q := r.URL.Query()
+	src := q.Get("source")
+	if src != "" && src != "healthExportKit" {
+		errText := fmt.Sprintf("Not valid source: %s", src)
+		s.logError(w, errText, http.StatusBadRequest, "handleMetricImport")
+		return
+	}
+
+	if src == "healthExportKit" {
+		// do some flow of importing from hek
+		if name != "weight" {
+			errText := "only importing weight is supported from HealthExportKit"
+			s.logError(w, errText, http.StatusBadRequest, "handleMetricImport")
+			return
+		}
+		// NOTE: do we really need the source written in there?
+		// yeah, it's logical to parse source but we only use that in one place
+		// there is no local usage for that, only the server side of the command
+
+		// read metric values from the file in a specified format
+		mvs, err := parse.HealthExportWeightFrom(
+			http.MaxBytesReader(w, r.Body, 1<<32), "import command", m.ID,
+		)
+		if err != nil {
+			s.logError(w, err.Error(), http.StatusBadRequest, "handleMetricImport")
+			return
+		}
+		// import metric values in the db
+		res, err := s.vs.CreateMetricValues(mvs)
+		if err != nil {
+			errText := "metric import failed: " + err.Error()
+			s.logError(w, errText, http.StatusBadRequest, "handleMetricImport")
+			return
+		}
+		// our happy path when we succefully run the weight update
+		s.writeJSON(w, http.StatusOK, res)
+	} else {
+		// do the basic flow of importing the metric from csv
+		// probably need to specify the format
+		s.logger.Printf("Nothing is going on, metric name: %s", name)
+		return
+	}
+}
+
 func (s *Server) writeJSON(w http.ResponseWriter, code int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
@@ -172,7 +232,7 @@ func (s *Server) writeJSON(w http.ResponseWriter, code int, body any) {
 	s.logger.Printf("JSON written succesfully!\n")
 }
 
-func (s *Server) logError(w http.ResponseWriter, err string, code int, funcName string) {
+func (s *Server) logError(w http.ResponseWriter, err string, code int, source string) {
 	http.Error(w, err, code)
-	s.logger.Printf("[%s] %s\n", funcName, err)
+	s.logger.Printf("[%s] %s\n", source, err)
 }

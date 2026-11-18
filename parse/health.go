@@ -52,6 +52,10 @@ func HealthExportWeightFrom(r io.Reader, source string, metricID int) ([]*meth.M
 		return nil, err
 	}
 
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("empty body: %s", source)
+	}
+
 	var export healthExport
 	if err := json.Unmarshal(raw, &export); err != nil {
 		return nil, fmt.Errorf("%s: %w", source, err)

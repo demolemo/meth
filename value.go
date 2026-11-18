@@ -13,9 +13,9 @@ type MetricValue struct {
 // ImportResult counts what a batch did. Lives here rather than in sqlite
 // because ValueService names it and sqlite already imports this package.
 type ImportResult struct {
-	Inserted  int
-	Updated   int
-	Unchanged int
+	Inserted  int `json:"inserted"`
+	Updated   int `json:"updated"`
+	Unchanged int `json:"unchanged"`
 }
 
 // ValueService is what sqlite.ValueService implements, asserted at compile
