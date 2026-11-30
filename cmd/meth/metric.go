@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/demolemo/meth"
 
@@ -24,9 +23,6 @@ var metricCreateCmd = &cobra.Command{
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		quietUsage(cmd)
-		if strings.TrimSpace(metricCreateName) == "" {
-			return fmt.Errorf("metric name can't be empty")
-		}
 		err := ms.CreateMetric(&meth.Metric{Name: metricCreateName})
 		if err != nil {
 			return err
@@ -40,7 +36,7 @@ var metricFindName string
 
 var metricFindCmd = &cobra.Command{
 	Use:   "find",
-	Short: "Find a metric by ID",
+	Short: "Find a metric",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		quietUsage(cmd)
@@ -101,14 +97,14 @@ func init() {
 	metricCmd.AddCommand(metricCreateCmd)
 	// NOTE: a little bit poor job because we name NAME METRIC but this keeps everything else consisstent
 	metricCreateCmd.Flags().StringVarP(&metricCreateName, "metric", "m", "", "metric name")
-	metricCreateCmd.MarkFlagRequired("name")
+	metricCreateCmd.MarkFlagRequired("metric")
 
 	metricCmd.AddCommand(metricFindCmd)
-	metricFindCmd.Flags().StringVarP(&metricFindName, "metric", "m", "", "metric name, alternative to id flag")
+	metricFindCmd.Flags().StringVarP(&metricFindName, "metric", "m", "", "metric name")
 	metricFindCmd.MarkFlagRequired("metric")
 
 	metricCmd.AddCommand(metricDeleteCmd)
-	metricDeleteCmd.Flags().StringVarP(&metricDeleteName, "metric", "m", "", "metric name, alternative to id flag")
+	metricDeleteCmd.Flags().StringVarP(&metricDeleteName, "metric", "m", "", "metric name")
 	metricDeleteCmd.MarkFlagRequired("metric")
 
 	metricCmd.AddCommand(metricListCmd)

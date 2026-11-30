@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 
 	"github.com/demolemo/meth"
 )
@@ -20,9 +22,26 @@ func NewMetricService(db *sql.DB) *MetricService {
 
 var ErrNotOneAffected = errors.New("Not one row affected after operation")
 
+func validateMetricName(name string) error {
+	if strings.TrimSpace(name) == "" {
+		return errors.New("metric name can't be empty")
+	}
+
+	isAlphanumeric := regexp.MustCompile(`^[a-zA-Z0-9\-]*$`).MatchString(name)
+	if !isAlphanumeric {
+		return errors.New("Metric name should contain ONLY 0-9, a-z and - characaters")
+	}
+	return nil
+}
+
 // here we should also update the metric under the metric pointer with ID
 // if pointer arrives without an ID which should be expected
 func (ms *MetricService) CreateMetric(m *meth.Metric) error {
+	err := validateMetricName(m.Name)
+	if err != nil {
+		return err
+	}
+
 	sqlQuery := `INSERT INTO metrics VALUES($1, $2)`
 	res, err := ms.db.Exec(sqlQuery, m.ID, m.Name)
 	if err != nil {
