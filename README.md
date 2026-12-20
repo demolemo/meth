@@ -135,10 +135,11 @@ Also, an important point is that we are handling only **SCALAR** metrics current
 - [x] Auth. Research this [post](https://eli.thegreenplace.net/2021/rest-servers-in-go-part-6-authentication/) (Tried `basicAuth` didn't like it, moving on to Bearer token auth)
 - [x] Bearer token Auth and server side `token` command
 - ~~[ ] TLS. Make sure that we bind port inside of the system. [post](https://eli.thegreenplace.net/2021/go-https-servers-with-tls/)~~ - decided against it because we are going to manage https scheme through reverse proxy
-- [ ] Request logging
-- [ ] Beautify the interface of `handler` functions
-- [ ] migrate `meth serve` to the normal binary
+- [x] Request logging
+- [x] Beautify the interface of `handler` functions
+- [x] migrate `meth serve` to the normal binary
 - [ ] graceful shutdown for the `methd` binary. now we don't handle any signal
+- [ ] add proper logging on a server side
 - [ ] Linux build via `make` command
 - [ ] `systemd` unit (should we include it or we make sure that this is responsibility of the user?)
 - [ ] think about the behaviour with values. for now we support scalar values only, we can work with period values too. correct behaviour on deletion.
@@ -149,6 +150,8 @@ Also, an important point is that we are handling only **SCALAR** metrics current
 - what happens when we delete the metric with a certain id, do we move other metrics?
 - how do we attach values to metrics? by name prolly (name should be the main method of interaction, not `ID` field, too hard to keep track of)
 - if we delete the metric, what happens to the values? should we delete the values first?
+- our current logging process leaves too many holes, requests don't have unique ID which could identify their logs which means if there are many concurrent requests we are losing context about which request wrote what
+- should we support units for different kind of metrics?
 
 # Storing values and interacting with them
 ```go

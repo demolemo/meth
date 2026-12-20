@@ -46,7 +46,7 @@ func (s *Server) registerRoutes() {
 	mux.Handle("POST /metrics", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricCreate))))
 	mux.Handle("GET /metrics/{name}", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricGet))))
 	mux.Handle("DELETE /metrics/{name}", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricDelete))))
-	mux.Handle("POST /metrics/import/{name}", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricImport))))
+	mux.Handle("POST /metrics/{name}", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricImport))))
 	s.server.Handler = mux
 }
 
@@ -177,17 +177,12 @@ func (s *Server) handleMetricImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// we probably need some param that signifies the format of the
-	// application that this metric comes from
+	// the name of the application where the file is exported from
+	// all of them use slightly different formats
 	q := r.URL.Query()
 	src := q.Get("source")
-	if src != "" && src != "healthExportKit" {
-		errText := fmt.Sprintf("Not valid source: %s", src)
-		s.logError(w, errText, http.StatusBadRequest, "handleMetricImport")
-		return
-	}
-
-	if src == "healthExportKit" {
+	switch src {
+	case "healthExportKit":
 		// do some flow of importing from hek
 		if name != "weight" {
 			errText := "only importing weight is supported from HealthExportKit"
@@ -214,13 +209,30 @@ func (s *Server) handleMetricImport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// our happy path when we succefully run the weight update
-		s.writeJSON(w, http.StatusOK, res)
-	} else {
+		s.writeJSON(w, http.StatusOK, importResponse{
+			Metric:    name,
+			Inserted:  res.Inserted,
+			Updated:   res.Updated,
+			Unchanged: res.Unchanged,
+		})
+	case "":
 		// do the basic flow of importing the metric from csv
 		// probably need to specify the format
 		s.logger.Printf("Nothing is going on, metric name: %s", name)
+	default:
+		errText := fmt.Sprintf("Not valid source: %s", src)
+		s.logError(w, errText, http.StatusBadRequest, "handleMetricImport")
 		return
 	}
+}
+
+// the wire shape is this package's business, not the domain's, which is why
+// meth.ImportResult is copied into it rather than tagged and marshalled
+type importResponse struct {
+	Metric    string `json:"metric"`
+	Inserted  int    `json:"inserted"`
+	Updated   int    `json:"updated"`
+	Unchanged int    `json:"unchanged"`
 }
 
 func (s *Server) writeJSON(w http.ResponseWriter, code int, body any) {
@@ -230,6 +242,14 @@ func (s *Server) writeJSON(w http.ResponseWriter, code int, body any) {
 		s.logger.Printf("writing response: %v", err)
 	}
 	s.logger.Printf("JSON written succesfully!\n")
+}
+
+// {"error": "..."} is the shape appd already returns on the box, so one client
+// can read a failure from either. JSONish meh answer
+func (s *Server) writeError(w http.ResponseWriter, code int, err error) {
+	s.logger.Printf("%d: %v", code, err)
+	// log.Printf("%d: %v", code, err)
+	s.writeJSON(w, code, map[string]string{"error": err.Error()})
 }
 
 func (s *Server) logError(w http.ResponseWriter, err string, code int, source string) {
