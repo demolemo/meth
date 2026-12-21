@@ -42,6 +42,7 @@ func NewServer(db *sql.DB, token string, logger *log.Logger) *Server {
 func (s *Server) registerRoutes() {
 	mux := http.NewServeMux()
 	// trying out two middlewares
+	mux.Handle("GET /ping", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handlePing))))
 	mux.Handle("GET /metrics", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricList))))
 	mux.Handle("POST /metrics", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricCreate))))
 	mux.Handle("GET /metrics/{name}", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricGet))))
@@ -86,6 +87,11 @@ func (s *Server) basicLogging(next http.Handler) http.Handler {
 		// _ = timeAfter
 		// s.logger.Printf("[%s] ResponseCode: %s, ", timeAfter, w.Header().Get("ResponseCode"))
 	})
+}
+
+func (s *Server) handlePing(w http.ResponseWriter, r *http.Request) {
+	// ping method for checking accessability of the server
+	w.Write(fmt.Appendf(nil, "OK\n"))
 }
 
 func (s *Server) handleMetricList(w http.ResponseWriter, r *http.Request) {
