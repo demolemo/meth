@@ -47,7 +47,7 @@ func (s *Server) registerRoutes() {
 	mux.Handle("POST /metrics", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricCreate))))
 	mux.Handle("GET /metrics/{name}", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricGet))))
 	mux.Handle("DELETE /metrics/{name}", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricDelete))))
-	mux.Handle("POST /metrics/{name}", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricImport))))
+	mux.Handle("POST /metrics/{name}/import", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricImport))))
 	s.server.Handler = mux
 }
 
