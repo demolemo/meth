@@ -46,6 +46,7 @@ func (s *Server) registerRoutes() {
 	mux.Handle("GET /metrics", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricList))))
 	mux.Handle("POST /metrics", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricCreate))))
 	mux.Handle("GET /metrics/{name}", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricGet))))
+	mux.Handle("GET /metics/{name}/values", s.basicLogging(s.basicAuth(http.HandlerFunc(s.HandleMetricGetValues))))
 	mux.Handle("DELETE /metrics/{name}", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricDelete))))
 	mux.Handle("POST /metrics/{name}/import", s.basicLogging(s.basicAuth(http.HandlerFunc(s.handleMetricImport))))
 	s.server.Handler = mux
@@ -156,6 +157,39 @@ func (s *Server) handleMetricGet(w http.ResponseWriter, r *http.Request) {
 	}
 	// write JSON in the response and mark application type
 	s.writeJSON(w, http.StatusOK, metric)
+}
+
+func (s *Server) HandleMetricGetValues(w http.ResponseWriter, r *http.Request) {
+	// getting record limit from query, return all records by default
+	limit := -1
+	if v := r.URL.Query().Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			http.Error(w, "limit must be an integer", http.StatusBadRequest)
+			return
+		}
+		limit = n
+	}
+
+	// checking that such metric exists
+	name := r.PathValue("name")
+	metric, err := s.ms.GetMetric(name)
+	if err != nil {
+		errText := fmt.Sprintf("The following metric doesn't exist: %s", name) + err.Error()
+		s.logError(w, errText, http.StatusBadRequest, "handleMetricGetValues")
+		return
+	}
+
+	// getting metric values, throwing error if failing
+	vals, err := s.vs.GetMetricValues(metric.ID, limit)
+	if err != nil {
+		errText := "Failed getting metric values " + err.Error()
+		s.logError(w, errText, http.StatusBadRequest, "handleMetricGetValues")
+		return
+	}
+
+	// writing values in the response, piece of cake
+	s.writeJSON(w, http.StatusOK, vals)
 }
 
 func (s *Server) handleMetricDelete(w http.ResponseWriter, r *http.Request) {
