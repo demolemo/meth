@@ -140,10 +140,14 @@ Also, an important point is that we are handling only **SCALAR** metrics current
 - [x] migrate `meth serve` to the normal binary
 - [ ] graceful shutdown for the `methd` binary. now we don't handle any signal
 - [ ] add proper logging on a server side
-- [ ] Linux build via `make` command
+- [x] separate `make` subcommands for `meth` and `methd` binaries. platform agnostic building and installation of both binaries
 - [ ] `systemd` unit (should we include it or we make sure that this is responsibility of the user?)
 - [ ] think about the behaviour with values. for now we support scalar values only, we can work with period values too. correct behaviour on deletion.
 - [ ] migrations for schema changes
+
+## IDEAS
+- [ ] add some kind of `text` field to the metric to annotate what we are doing
+- [ ] add binary metrics that are done / not done. those are `value` kinds. metric is just a container and can know nothing about the values themselves.
 
 
 # Open questions
